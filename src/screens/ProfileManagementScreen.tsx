@@ -19,7 +19,11 @@ import type { ActiveFocusApi, InterestApi } from "../lib/api-contract";
 import { useNoiseless } from "../store/NoiselessStore";
 import { palette } from "../theme/palette";
 
-export default function ProfileManagementScreen() {
+interface ProfileManagementScreenProps {
+  onLogout?: () => void;
+}
+
+export default function ProfileManagementScreen({ onLogout }: ProfileManagementScreenProps) {
   const { state, refresh } = useNoiseless();
 
   const [apiUrl, setApiUrlLocal] = useState("");
@@ -294,6 +298,12 @@ export default function ProfileManagementScreen() {
               <Text style={styles.primaryButtonText}>{serverSaved ? "Salvo!" : "Salvar Conexao"}</Text>
             )}
           </Pressable>
+
+          {onLogout ? (
+            <Pressable onPress={onLogout} style={styles.logoutButton}>
+              <Text style={styles.logoutButtonText}>Sair da conta</Text>
+            </Pressable>
+          ) : null}
         </GlassPanel>
 
         <View style={styles.section}>
@@ -461,6 +471,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   primaryButtonText: { color: "#fff", fontWeight: "700", fontSize: 12 },
+  logoutButton: {
+    marginTop: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(213, 96, 106, 0.45)",
+    backgroundColor: "rgba(213, 96, 106, 0.15)",
+    borderRadius: 8,
+    paddingVertical: 10,
+  },
+  logoutButtonText: { color: palette.danger, fontWeight: "700", fontSize: 12 },
   secondaryButton: {
     backgroundColor: "rgba(255,255,255,0.05)",
     paddingVertical: 10,

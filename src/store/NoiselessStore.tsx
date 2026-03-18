@@ -190,7 +190,6 @@ export function NoiselessProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void (async () => {
       try {
-        await apiClient.bootstrapSession();
         await syncRemoteData();
       } catch (error) {
         const message = error instanceof Error ? error.message : "Erro ao iniciar sessão.";

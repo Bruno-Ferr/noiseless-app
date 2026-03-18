@@ -11,11 +11,15 @@ import type {
 } from "./api-contract";
 
 const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
-const SESSION_STORAGE_KEY = "noiseless-api-session-v1";
+const SESSION_STORAGE_KEY = "noiseless-api-session-v2";
 export const API_URL_STORAGE_KEY = "noiseless-api-url-v1";
-const DEMO_EMAIL = "demo@noiseless.local";
 
 let _cachedApiUrl: string | null = null;
+
+export interface SessionData {
+  accessToken: string;
+  user: { id: string; email: string; name?: string | null };
+}
 
 export async function getApiBaseUrl(): Promise<string> {
   if (_cachedApiUrl) return _cachedApiUrl;
@@ -29,21 +33,39 @@ export async function setApiBaseUrl(url: string): Promise<void> {
   await AsyncStorage.setItem(API_URL_STORAGE_KEY, url);
 }
 
-interface SessionData {
-  accessToken: string;
-  user: { id: string; email: string };
+interface ApiErrorPayload {
+  message?: string | string[];
 }
+
+const toErrorMessage = (payload: ApiErrorPayload | null, fallback: string) => {
+  if (!payload?.message) {
+    return fallback;
+  }
+
+  if (Array.isArray(payload.message)) {
+    return payload.message.join("\n");
+  }
+
+  return payload.message;
+};
 
 async function parseJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `HTTP ${response.status}`);
+    let payload: ApiErrorPayload | null = null;
+
+    try {
+      payload = (await response.json()) as ApiErrorPayload;
+    } catch {
+      payload = null;
+    }
+
+    throw new Error(toErrorMessage(payload, `HTTP ${response.status}`));
   }
 
   return (await response.json()) as T;
 }
 
-async function getStoredSession(): Promise<SessionData | null> {
+export async function getStoredSession(): Promise<SessionData | null> {
   try {
     const raw = await AsyncStorage.getItem(SESSION_STORAGE_KEY);
     if (!raw) return null;
@@ -57,35 +79,17 @@ async function saveSession(session: SessionData): Promise<void> {
   await AsyncStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
 }
 
-async function ensureSession(): Promise<SessionData> {
-  const existing = await getStoredSession();
-  if (existing) return existing;
-
-  console.log("No existing session found, logging in...");
-
-  const base = await getApiBaseUrl();
-  const response = await fetch(`${base}/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: DEMO_EMAIL }),
-  });
-
-  const created = await parseJson<SessionData>(response);
-  await saveSession(created);
-  return created;
+async function clearSession(): Promise<void> {
+  await AsyncStorage.removeItem(SESSION_STORAGE_KEY);
 }
 
-async function refreshSession(): Promise<SessionData> {
-  const base = await getApiBaseUrl();
-  const response = await fetch(`${base}/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: DEMO_EMAIL }),
-  });
+async function ensureSession(): Promise<SessionData> {
+  const existing = await getStoredSession();
+  if (!existing) {
+    throw new Error("Sessão não autenticada. Faça login para continuar.");
+  }
 
-  const created = await parseJson<SessionData>(response);
-  await saveSession(created);
-  return created;
+  return existing;
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -94,7 +98,6 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set("Content-Type", "application/json");
   headers.set("Authorization", `Bearer ${session.accessToken}`);
-  headers.set("x-user-id", session.user.id);
 
   const response = await fetch(`${base}${path}`, {
     ...init,
@@ -117,9 +120,38 @@ function query(params: Record<string, string | undefined>): string {
 }
 
 export const apiClient = {
-  async bootstrapSession(): Promise<SessionData> {
-    // Force a fresh login on app bootstrap so all clients converge to the same demo user.
-    return refreshSession();
+  async login(email: string, password: string): Promise<SessionData> {
+    const base = await getApiBaseUrl();
+    const response = await fetch(`${base}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+
+    const session = await parseJson<SessionData>(response);
+    await saveSession(session);
+    return session;
+  },
+
+  async register(payload: { email: string; password: string; name?: string }): Promise<SessionData> {
+    const base = await getApiBaseUrl();
+    const response = await fetch(`${base}/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    const session = await parseJson<SessionData>(response);
+    await saveSession(session);
+    return session;
+  },
+
+  async getCurrentSession(): Promise<SessionData | null> {
+    return getStoredSession();
+  },
+
+  async logout(): Promise<void> {
+    await clearSession();
   },
 
   async getProfile(): Promise<ProfileApiResponse> {

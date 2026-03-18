@@ -69,3 +69,11 @@ export const handleInitialCaptureNotification = async () => {
     openCaptureScreen();
   }
 };
+
+export const cancelPersistentCaptureNotification = async () => {
+  if (Platform.OS !== "android") {
+    return;
+  }
+
+  await notifee.cancelNotification(CAPTURE_NOTIFICATION_ID);
+};
