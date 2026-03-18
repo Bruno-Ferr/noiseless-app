@@ -4,12 +4,22 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { useEffect } from "react";
 import CaptureScreen from "./src/screens/CaptureScreen";
 import TriageScreen from "./src/screens/TriageScreen";
 import DashboardScreen from "./src/screens/DashboardScreen";
 import ProfileManagementScreen from "./src/screens/ProfileManagementScreen";
 import { NoiselessProvider } from "./src/store/NoiselessStore";
 import { palette } from "./src/theme/palette";
+import {
+  flushPendingNavigation,
+  navigationRef,
+} from "./src/navigation/navigation-ref";
+import {
+  handleInitialCaptureNotification,
+  setupPersistentCaptureNotification,
+  subscribeCaptureNotificationPress,
+} from "./src/services/capture-notification";
 
 const Tab = createBottomTabNavigator();
 const queryClient = new QueryClient();
@@ -27,11 +37,28 @@ const noiselessTheme = {
 };
 
 export default function App() {
+  useEffect(() => {
+    const unsubscribe = subscribeCaptureNotificationPress();
+
+    void (async () => {
+      await setupPersistentCaptureNotification();
+      await handleInitialCaptureNotification();
+    })();
+
+    return () => {
+      unsubscribe();
+    };
+  }, []);
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <QueryClientProvider client={queryClient}>
         <NoiselessProvider>
-          <NavigationContainer theme={noiselessTheme}>
+          <NavigationContainer
+            ref={navigationRef}
+            theme={noiselessTheme}
+            onReady={flushPendingNavigation}
+          >
             <StatusBar style="light" />
             <Tab.Navigator
               screenOptions={{
