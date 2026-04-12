@@ -1,0 +1,5 @@
+<resources>
+  <string name="app_name">noiseless-mobile</string>
+  <string name="expo_splash_screen_resize_mode" translatable="false">contain</string>
+  <string name="widget_capture_label">Noiseless Captura</string>
+</resources>

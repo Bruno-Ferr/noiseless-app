@@ -9,8 +9,11 @@ import type {
   TodoApi,
   WorkScheduleApi,
 } from "./api-contract";
+import Constants from 'expo-constants';
 
-const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
+const apiUrl = Constants.expoConfig?.extra?.apiUrl;
+
+const DEFAULT_API_URL = apiUrl ?? "http://localhost:3000";
 const SESSION_STORAGE_KEY = "noiseless-api-session-v2";
 export const API_URL_STORAGE_KEY = "noiseless-api-url-v1";
 

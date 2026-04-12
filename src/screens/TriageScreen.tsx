@@ -3,6 +3,7 @@ import { FlatList, GestureHandlerRootView, Text } from "react-native-gesture-han
 import { useNoiseless, useUnorganizedNotes, type NoteContext } from "../store/NoiselessStore";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { TriageItem } from "../components/TriageItem";
+import { BulkTriageBar } from "../components/BulkTriageBar";
 import { PullToRefresh } from "../components/PullToRefresh";
 import { palette } from "../theme/palette";
 import { StyleSheet } from "react-native";
@@ -14,6 +15,16 @@ export default function TriageScreen() {
   const notes = useUnorganizedNotes();
   const [interests, setInterests] = useState<InterestApi[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Bulk triage state
+  const [bulkContext, setBulkContext] = useState<NoteContext>("personal");
+  const [bulkInterest, setBulkInterest] = useState<string | undefined>();
+  const [isBulking, setIsBulking] = useState(false);
+
+  // Server notes only — pending optimistic notes don't exist on the server yet
+  const serverNoteIds = notes
+    .filter((n) => !n.id.startsWith("pending-"))
+    .map((n) => n.id);
 
   const loadInterests = async () => {
     try {
@@ -50,6 +61,28 @@ export default function TriageScreen() {
     dispatch({ type: "ORGANIZE_NOTE", payload: { noteId: id, destination: "delete" } });
   };
 
+  const handleBulkOrganize = (destination: "todo" | "note" | "delete") => {
+    if (serverNoteIds.length === 0) return;
+    setIsBulking(true);
+    dispatch({
+      type: "BULK_ORGANIZE",
+      payload: {
+        noteIds: serverNoteIds,
+        destination,
+        context: destination !== "delete" ? bulkContext : undefined,
+        interest: destination !== "delete" ? bulkInterest : undefined,
+      },
+    });
+    // isBulking will clear after the list empties (notes goes to 0)
+  };
+
+  // Clear bulking flag once all notes are gone
+  useEffect(() => {
+    if (isBulking && notes.length === 0) {
+      setIsBulking(false);
+    }
+  }, [notes.length, isBulking]);
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
@@ -59,16 +92,33 @@ export default function TriageScreen() {
           data={notes}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
+          removeClippedSubviews={false}
+          ListHeaderComponent={
+            notes.length >= 2 ? (
+              <BulkTriageBar
+                count={serverNoteIds.length}
+                selectedContext={bulkContext}
+                selectedInterest={bulkInterest}
+                interests={interests}
+                isBulking={isBulking}
+                onContextChange={(ctx) => {
+                  setBulkContext(ctx);
+                  if (ctx !== "study") setBulkInterest(undefined);
+                }}
+                onInterestChange={setBulkInterest}
+                onBulkOrganize={handleBulkOrganize}
+              />
+            ) : null
+          }
           renderItem={({ item }) => (
-            <TriageItem 
-              note={item} 
-              onOrganize={handleOrganize} 
+            <TriageItem
+              note={item}
+              onOrganize={handleOrganize}
               onDelete={handleDelete}
               interests={interests}
+              disabled={isBulking}
             />
           )}
-          // Isso permite que o Reanimated controle a animação da lista
-          removeClippedSubviews={false}
           refreshControl={
             <PullToRefresh
               refreshing={isRefreshing}
@@ -94,49 +144,10 @@ const styles = StyleSheet.create({
     fontSize: 30,
     fontWeight: "700",
     letterSpacing: -0.6,
-  },
-  subtitle: {
-    color: palette.textMuted,
-    marginTop: 8,
     marginBottom: 14,
-    fontSize: 14,
   },
   listContent: {
     gap: 10,
     paddingBottom: 28,
   },
-  noteText: {
-    color: palette.text,
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  actions: {
-    marginTop: 12,
-    flexDirection: "row",
-    gap: 8,
-    flexWrap: "wrap",
-  },
-  actionButton: {
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  todo: {
-    backgroundColor: "rgba(31, 160, 255, 0.28)",
-  },
-  note: {
-    backgroundColor: "rgba(63, 174, 130, 0.28)",
-  },
-  delete: {
-    backgroundColor: "rgba(213, 96, 106, 0.3)",
-  },
-  actionText: {
-    color: "#FFFFFF",
-    fontWeight: "700",
-    fontSize: 12,
-    letterSpacing: 0.2,
-  },
-  empty: {
-    color: palette.textMuted,
-  },
-}); 
+});

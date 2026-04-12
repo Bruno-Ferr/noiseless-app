@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -379,54 +381,64 @@ export default function ProfileManagementScreen({ onLogout }: ProfileManagementS
       </ScrollView>
 
       <Modal visible={modalVisible} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView 
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.modalOverlay}
+        >
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>{selectedInterest?.title}</Text>
-            <Text style={styles.modalSubtitle}>{selectedInterest?.category}</Text>
+            <ScrollView 
+              bounces={false} 
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Text style={styles.modalTitle}>{selectedInterest?.title}</Text>
+              <Text style={styles.modalSubtitle}>{selectedInterest?.category}</Text>
 
-            <Text style={styles.inputLabel}>Objetivo Semanal</Text>
-            <TextInput
-              style={[styles.input, styles.textArea]}
-              multiline
-              value={weeklyObjective}
-              onChangeText={setWeeklyObjective}
-              placeholder="O que voce quer alcancar?"
-              placeholderTextColor={palette.textMuted}
-            />
+              <Text style={styles.inputLabel}>Objetivo Semanal</Text>
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                multiline
+                value={weeklyObjective}
+                onChangeText={setWeeklyObjective}
+                placeholder="O que voce quer alcancar?"
+                placeholderTextColor={palette.textMuted}
+                scrollEnabled={false}
+              />
 
-            {selectedInterest && activeInterestIds.has(selectedInterest.id) ? (
-              <>
-                <Pressable style={styles.primaryButton} onPress={handleSaveObjectiveOnly}>
-                  <Text style={styles.primaryButtonText}>Atualizar Objetivo</Text>
-                </Pressable>
-                <Pressable style={styles.secondaryButton} onPress={handleCompleteFocus}>
-                  <Text style={styles.secondaryButtonText}>Concluir Foco</Text>
-                </Pressable>
-                <Pressable style={[styles.secondaryButton, styles.cancelFocusButton]} onPress={handleCancelFocus}>
-                  <Text style={[styles.secondaryButtonText, styles.cancelFocusButtonText]}>Cancelar Foco</Text>
-                </Pressable>
-              </>
-            ) : (
-              <>
-                <Pressable style={styles.primaryButton} onPress={handleActivateFocus}>
-                  <Text style={styles.primaryButtonText}>Ativar Foco</Text>
-                </Pressable>
-                <Pressable style={styles.secondaryButton} onPress={handleSaveObjectiveOnly}>
-                  <Text style={styles.secondaryButtonText}>Salvar Objetivo (S/ Ativar)</Text>
-                </Pressable>
-              </>
-            )}
+              {selectedInterest && activeInterestIds.has(selectedInterest.id) ? (
+                <>
+                  <Pressable style={styles.primaryButton} onPress={handleSaveObjectiveOnly}>
+                    <Text style={styles.primaryButtonText}>Atualizar Objetivo</Text>
+                  </Pressable>
+                  <Pressable style={styles.secondaryButton} onPress={handleCompleteFocus}>
+                    <Text style={styles.secondaryButtonText}>Concluir Foco</Text>
+                  </Pressable>
+                  <Pressable style={[styles.secondaryButton, styles.cancelFocusButton]} onPress={handleCancelFocus}>
+                    <Text style={[styles.secondaryButtonText, styles.cancelFocusButtonText]}>Cancelar Foco</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  <Pressable style={styles.primaryButton} onPress={handleActivateFocus}>
+                    <Text style={styles.primaryButtonText}>Ativar Foco</Text>
+                  </Pressable>
+                  <Pressable style={styles.secondaryButton} onPress={handleSaveObjectiveOnly}>
+                    <Text style={styles.secondaryButtonText}>Salvar Objetivo (S/ Ativar)</Text>
+                  </Pressable>
+                </>
+              )}
 
-            <Pressable style={styles.dangerButton} onPress={handleDeleteInterest}>
-              <Trash2 size={14} color={palette.danger} />
-              <Text style={styles.dangerButtonText}>Excluir Interesse</Text>
-            </Pressable>
+              <Pressable style={styles.dangerButton} onPress={handleDeleteInterest}>
+                <Trash2 size={14} color={palette.danger} />
+                <Text style={styles.dangerButtonText}>Excluir Interesse</Text>
+              </Pressable>
 
-            <Pressable style={styles.closeModalButton} onPress={() => setModalVisible(false)}>
-              <Text style={styles.cancelButtonText}>Fechar</Text>
-            </Pressable>
+              <Pressable style={styles.closeModalButton} onPress={() => setModalVisible(false)}>
+                <Text style={styles.cancelButtonText}>Fechar</Text>
+              </Pressable>
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -460,7 +472,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     marginBottom: 8,
   },
-  textArea: { minHeight: 80, textAlignVertical: "top" },
+  textArea: { minHeight: 100, textAlignVertical: "top", paddingTop: 12 },
   inputLabel: { color: palette.textMuted, fontSize: 11, fontWeight: "700", marginBottom: 6, marginTop: 10 },
 
   primaryButton: {
@@ -544,7 +556,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 24,
-    paddingBottom: 40,
+    maxHeight: "90%",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.1)",
   },

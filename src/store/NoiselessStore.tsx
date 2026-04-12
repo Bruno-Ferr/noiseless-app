@@ -7,8 +7,17 @@ import React, {
   useReducer,
   type ReactNode,
 } from "react";
-import type { ThoughtApi, ThoughtStatus, TodoApi } from "../lib/api-contract";
+import type { ThoughtApi, TodoApi } from "../lib/api-contract";
 import { apiClient } from "../lib/api-client";
+import { drainCaptureQueue, enqueueCapture } from "../services/offline-queue";
+
+function isNetworkError(error: unknown): boolean {
+  return (
+    error instanceof TypeError &&
+    (error.message.includes("Network request failed") ||
+      error.message.includes("Failed to fetch"))
+  );
+}
 
 export type NoteStatus = "unorganized" | "todo" | "note" | "archived" | "library" | "maintenance";
 export type NoteContext = "work" | "personal" | "study" | "project";
@@ -51,6 +60,15 @@ type Action =
       type: "ORGANIZE_NOTE";
       payload: {
         noteId: string;
+        destination: "todo" | "note" | "delete";
+        context?: NoteContext;
+        interest?: string;
+      };
+    }
+  | {
+      type: "BULK_ORGANIZE";
+      payload: {
+        noteIds: string[];
         destination: "todo" | "note" | "delete";
         context?: NoteContext;
         interest?: string;
@@ -146,7 +164,21 @@ function reducer(state: State, action: Action): State {
         isSyncing: false,
       };
     case "ADD_NOTE":
+      return {
+        ...state,
+        notes: [
+          {
+            id: `pending-${Date.now()}`,
+            text: action.payload.text,
+            timestamp: Date.now(),
+            status: "unorganized" as const,
+            tags: [],
+          },
+          ...state.notes,
+        ],
+      };
     case "ORGANIZE_NOTE":
+    case "BULK_ORGANIZE":
     case "TOGGLE_TODO":
     case "DELETE_TODO":
       return state;
@@ -170,6 +202,21 @@ export function NoiselessProvider({ children }: { children: ReactNode }) {
     baseDispatch({ type: "SYNC_START" });
 
     try {
+      // Flush any captures that were saved while offline, preserving undelivered ones.
+      const queued = await drainCaptureQueue();
+      const undelivered: typeof queued = [];
+      for (const item of queued) {
+        try {
+          await apiClient.captureThought(item.text);
+        } catch (e) {
+          undelivered.push(item);
+          if (isNetworkError(e)) break; // no point continuing if we're offline
+        }
+      }
+      for (const item of undelivered) {
+        await enqueueCapture(item.text);
+      }
+
       const [thoughts, todos] = await Promise.all([apiClient.listThoughts(), apiClient.listTodos()]);
 
       baseDispatch({
@@ -204,8 +251,15 @@ export function NoiselessProvider({ children }: { children: ReactNode }) {
         try {
           switch (action.type) {
             case "ADD_NOTE": {
-              await apiClient.captureThought(action.payload.text);
-              await syncRemoteData();
+              baseDispatch(action); // optimistic insert
+              try {
+                await apiClient.captureThought(action.payload.text);
+                await syncRemoteData();
+              } catch (e) {
+                // Silently queue when offline — the note is already visible locally.
+                // syncRemoteData will flush the queue when connectivity returns.
+                await enqueueCapture(action.payload.text);
+              }
               break;
             }
             case "ORGANIZE_NOTE": {
@@ -220,6 +274,19 @@ export function NoiselessProvider({ children }: { children: ReactNode }) {
                   tags,
                 });
               }
+              await syncRemoteData();
+              break;
+            }
+            case "BULK_ORGANIZE": {
+              const { noteIds, destination, context, interest } = action.payload;
+              const tags = context ? [contextToTag(context)] : [];
+              await Promise.all(
+                noteIds.map((id) =>
+                  destination === "delete"
+                    ? apiClient.organizeThought(id, { destination: "delete" })
+                    : apiClient.organizeThought(id, { destination, context, interestId: interest, tags }),
+                ),
+              );
               await syncRemoteData();
               break;
             }
